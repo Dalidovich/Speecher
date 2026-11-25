@@ -6,8 +6,12 @@ public sealed class ScriptTriggerSettings
 
     public List<ScriptRule> Rules { get; set; } = [];
 
+    public List<string> BreakWords { get; set; } = [];
+
     public void FillMissingValues()
     {
+        BreakWords ??= [];
+        BreakWords.RemoveAll(string.IsNullOrWhiteSpace);
         Rules ??= [];
         Rules.RemoveAll(rule => rule is null);
         foreach (var rule in Rules)
@@ -24,6 +28,14 @@ public sealed class ScriptTriggerSettings
         if (!Enabled)
         {
             return null;
+        }
+
+        for (var index = 0; index < BreakWords.Count; index++)
+        {
+            if (!IsValidRegex(BreakWords[index]))
+            {
+                return $"{nameof(BreakWords)}[{index}]";
+            }
         }
 
         for (var index = 0; index < Rules.Count; index++)
@@ -51,16 +63,14 @@ public sealed class ScriptTriggerSettings
         return null;
     }
 
-    private static bool IsValidPattern(ScriptRule rule)
-    {
-        if (string.IsNullOrWhiteSpace(rule.Pattern))
-        {
-            return false;
-        }
+    private static bool IsValidPattern(ScriptRule rule) =>
+        !string.IsNullOrWhiteSpace(rule.Pattern) && IsValidRegex(rule.Pattern);
 
+    private static bool IsValidRegex(string pattern)
+    {
         try
         {
-            rule.CreateRegex();
+            ScriptRule.CreateRegex(pattern);
             return true;
         }
         catch (ArgumentException)

@@ -18,6 +18,8 @@ public sealed class ScriptRule
 
     public bool OutputText { get; set; }
 
-    public Regex CreateRegex() =>
-        new(Pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, MatchTimeout);
+    public Regex CreateRegex() => CreateRegex(Pattern);
+
+    public static Regex CreateRegex(string pattern) =>
+        new(pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, MatchTimeout);
 }

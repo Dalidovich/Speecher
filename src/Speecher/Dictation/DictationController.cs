@@ -480,6 +480,12 @@ public sealed class DictationController : IDisposable
             }
 
             var scriptMatch = voiceCommandsEnabled && command is null ? scriptMatcher.Match(text) : null;
+            if (scriptMatch?.BreakWord is not null)
+            {
+                FinishOperation(id, $"Script rule cancelled by break word '{scriptMatch.BreakWord}': {scriptMatch.Rule.Pattern}");
+                return;
+            }
+
             if (scriptMatch is not null)
             {
                 ScriptLauncher.Launch(scriptMatch.Rule, ScriptVariables.Build(text, scriptMatch.Match));
