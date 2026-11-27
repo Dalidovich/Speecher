@@ -29,6 +29,8 @@ public sealed class AppSettings
 
     public string SaveRecordingHotkey { get; set; } = DefaultSaveRecordingHotkey;
 
+    public bool SaveRecordingSticky { get; set; }
+
     public string MicrophoneName { get; set; } = string.Empty;
 
     public double MaxRecordingSeconds { get; set; } = 120;

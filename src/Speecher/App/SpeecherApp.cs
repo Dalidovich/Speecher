@@ -132,7 +132,9 @@ public sealed class SpeecherApp : IDisposable
         ConsoleLog.Info($"  {transcribeFilesHotkey.DisplayName} - transcribe audio files");
         ConsoleLog.Info($"  {wakeWordHotkey.DisplayName} - toggle wake word listening");
         ConsoleLog.Info($"  {apiLanguageHotkey.DisplayName} - switch the API language between ru and en");
-        ConsoleLog.Info($"  {saveRecordingHotkey.DisplayName} - save the next recording to the export folder");
+        ConsoleLog.Info(settings.SaveRecordingSticky
+            ? $"  {saveRecordingHotkey.DisplayName} - toggle saving all recordings to the export folder"
+            : $"  {saveRecordingHotkey.DisplayName} - save the next recording to the export folder");
         ConsoleLog.Info("  Ctrl+C - exit");
         controller.RestoreWakeWordListening();
 

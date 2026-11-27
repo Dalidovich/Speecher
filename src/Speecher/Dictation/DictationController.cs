@@ -124,7 +124,7 @@ public sealed class DictationController : IDisposable
             }
 
             saveRecordingArmed = !saveRecordingArmed;
-            ConsoleLog.Event(saveRecordingArmed ? "Save recording armed for the next recording" : "Save recording disarmed");
+            ConsoleLog.Event(saveRecordingArmed ? $"Save recording armed {DescribeSaveRecordingScope()}" : "Save recording disarmed");
             PublishIndicator();
         }
     }
@@ -401,9 +401,16 @@ public sealed class DictationController : IDisposable
     private bool TakeSaveRecordingFlag()
     {
         var armed = saveRecordingArmed;
-        saveRecordingArmed = false;
+        if (!settings.SaveRecordingSticky)
+        {
+            saveRecordingArmed = false;
+        }
+
         return armed;
     }
+
+    private string DescribeSaveRecordingScope() =>
+        settings.SaveRecordingSticky ? "for all recordings until disarmed" : "for the next recording";
 
     private void ResetToIdle()
     {
@@ -412,7 +419,7 @@ public sealed class DictationController : IDisposable
             ConsoleLog.Event("Type text disarmed");
         }
 
-        if (state == DictationState.Recording && TakeSaveRecordingFlag())
+        if (state == DictationState.Recording && !settings.SaveRecordingSticky && TakeSaveRecordingFlag())
         {
             ConsoleLog.Event("Save recording disarmed");
         }
@@ -429,25 +436,21 @@ public sealed class DictationController : IDisposable
     {
         try
         {
-            AudioClip clip;
+            AudioClip recorded;
             using (recording)
             {
-                clip = await recording.StopAsync().ConfigureAwait(false);
+                recorded = await recording.StopAsync().ConfigureAwait(false);
             }
 
-            if (wakeWordEdges.AtEnd)
-            {
-                clip = clip.WithoutTail(settings.WakeWordTrimSeconds);
-            }
-
-            if (exportRecording)
-            {
-                RecordingExporter.Save(clip);
-            }
+            var clip = wakeWordEdges.AtEnd ? recorded.WithoutTail(settings.WakeWordTrimSeconds) : recorded;
+            var export = exportRecording
+                ? RecordingExporter.Save(recorded, recorded.DurationSeconds - clip.DurationSeconds, wakeWordEdges)
+                : null;
 
             var skipReason = GetSkipReason(clip);
             if (skipReason is not null)
             {
+                export?.WriteSkipped(skipReason);
                 FinishOperation(id, $"Skipped: {skipReason}");
                 return;
             }
@@ -464,6 +467,7 @@ public sealed class DictationController : IDisposable
             }
 
             var text = wakeWordEdges.Any ? wakeWordStripper.Strip(result.Text, wakeWordEdges) : result.Text;
+            export?.WriteTranscript(result.Language, result.Text, text);
             if (text.Length == 0)
             {
                 FinishOperation(id, "Nothing recognized");

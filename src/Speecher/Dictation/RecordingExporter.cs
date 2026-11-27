@@ -6,33 +6,41 @@ namespace Speecher.Dictation;
 
 public static class RecordingExporter
 {
-    private const string FileNameFormat = "yyyyMMdd-HHmmss";
+    private const string DirectoryNameFormat = "yyyyMMdd-HHmmss";
+    private const string AudioFileName = "audio.wav";
 
-    public static void Save(AudioClip clip)
+    public static RecordingExport? Save(AudioClip recorded, double trimmedSeconds, WakeWordEdges wakeWordEdges)
     {
         try
         {
-            Directory.CreateDirectory(PortablePaths.ExportDirectory);
-            var path = CreateUniquePath();
-            using var writer = new WaveFileWriter(path, new WaveFormat(AudioClip.SampleRate, 16, 1));
-            writer.WriteSamples(ToPcm16(clip.Samples), 0, clip.Samples.Length);
-            ConsoleLog.Event($"Saved recording: {path}");
+            var recordedAt = DateTimeOffset.Now;
+            var directory = CreateUniqueDirectory(recordedAt);
+            var audioPath = Path.Combine(directory, AudioFileName);
+            using (var writer = new WaveFileWriter(audioPath, new WaveFormat(AudioClip.SampleRate, 16, 1)))
+            {
+                writer.WriteSamples(ToPcm16(recorded.Samples), 0, recorded.Samples.Length);
+            }
+
+            ConsoleLog.Event($"Saved recording: {audioPath}");
+            return new RecordingExport(directory, AudioFileName, recordedAt, recorded.DurationSeconds, trimmedSeconds, wakeWordEdges);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             ConsoleLog.Warning($"Recording was not saved: {ConsoleLog.Describe(ex)}");
+            return null;
         }
     }
 
-    private static string CreateUniquePath()
+    private static string CreateUniqueDirectory(DateTimeOffset recordedAt)
     {
-        var name = DateTime.Now.ToString(FileNameFormat);
-        var path = Path.Combine(PortablePaths.ExportDirectory, $"{name}.wav");
-        for (var suffix = 2; File.Exists(path); suffix++)
+        var name = recordedAt.ToString(DirectoryNameFormat);
+        var path = Path.Combine(PortablePaths.ExportDirectory, name);
+        for (var suffix = 2; Directory.Exists(path); suffix++)
         {
-            path = Path.Combine(PortablePaths.ExportDirectory, $"{name}-{suffix}.wav");
+            path = Path.Combine(PortablePaths.ExportDirectory, $"{name}-{suffix}");
         }
 
+        Directory.CreateDirectory(path);
         return path;
     }
 
