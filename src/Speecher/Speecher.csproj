@@ -52,4 +52,14 @@
     </ItemGroup>
   </Target>
 
+  <Target Name="BundleVcRuntime" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <VcRuntimeDll Include="$(SystemRoot)\System32\msvcp140.dll;$(SystemRoot)\System32\vcruntime140.dll;$(SystemRoot)\System32\vcruntime140_1.dll;$(SystemRoot)\System32\vcomp140.dll" />
+    </ItemGroup>
+    <Error Condition="!Exists('%(VcRuntimeDll.Identity)')" Text="VC++ runtime DLL not found: %(VcRuntimeDll.Identity). Install Visual C++ 2015-2022 Redistributable x64 on the build machine." />
+    <ItemGroup>
+      <ResolvedFileToPublish Include="@(VcRuntimeDll)" RelativePath="%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    </ItemGroup>
+  </Target>
+
 </Project>
