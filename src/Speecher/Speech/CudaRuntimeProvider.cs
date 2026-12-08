@@ -61,8 +61,7 @@ public static partial class CudaRuntimeProvider
         catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
         {
             CleanUpArtifacts();
-            ConsoleLog.Warning($"Failed to download CUDA runtime libraries, falling back to CPU: {ConsoleLog.Describe(ex)}");
-            return;
+            throw new StartupException($"Failed to download CUDA runtime libraries: {ConsoleLog.Describe(ex)}");
         }
         catch
         {

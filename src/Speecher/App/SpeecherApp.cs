@@ -152,8 +152,13 @@ public sealed class SpeecherApp : IDisposable
         }
 
         var modelPath = await ModelProvider.EnsureModelAsync(downloader, cancellationToken);
-        if (settings.Backend == SpeechBackend.Cuda && CudaRuntimeProvider.IsNvidiaDriverPresent())
+        if (settings.Backend == SpeechBackend.Cuda)
         {
+            if (!CudaRuntimeProvider.IsNvidiaDriverPresent())
+            {
+                throw new StartupException("NVIDIA driver was not found: nvcuda.dll cannot be loaded.");
+            }
+
             CudaRuntimeProvider.RedirectCompilationCache();
             await CudaRuntimeProvider.EnsureLibrariesAsync(downloader, cancellationToken);
             CudaRuntimeProvider.Activate();

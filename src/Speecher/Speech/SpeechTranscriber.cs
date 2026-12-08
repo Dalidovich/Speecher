@@ -33,11 +33,11 @@ public sealed class SpeechTranscriber : ISpeechTranscriber
         switch (settings.Backend)
         {
             case SpeechBackend.Vulkan:
-                RuntimeOptions.RuntimeLibraryOrder = [RuntimeLibrary.Vulkan, RuntimeLibrary.Cpu];
+                RuntimeOptions.RuntimeLibraryOrder = [RuntimeLibrary.Vulkan];
                 return LoadVulkan(modelPath, settings);
             case SpeechBackend.Cuda:
-                RuntimeOptions.RuntimeLibraryOrder = [RuntimeLibrary.Cuda12, RuntimeLibrary.Cpu];
-                return LoadCuda(modelPath, settings);
+                RuntimeOptions.RuntimeLibraryOrder = [RuntimeLibrary.Cuda12];
+                return LoadCuda(modelPath);
             default:
                 RuntimeOptions.RuntimeLibraryOrder = [RuntimeLibrary.Cpu];
                 return LoadCpu(modelPath, settings);
@@ -89,23 +89,15 @@ public sealed class SpeechTranscriber : ISpeechTranscriber
         for (var attempt = 0; attempt < MaxVulkanLoadAttempts; attempt++)
         {
             var attemptStart = ReadLog(log).Length;
-            var factory = WhisperFactory.FromPath(modelPath, new WhisperFactoryOptions { UseGpu = true, GpuDevice = deviceIndex });
-            if (RuntimeOptions.LoadedLibrary != RuntimeLibrary.Vulkan)
-            {
-                factory.Dispose();
-                ConsoleLog.Warning("Vulkan runtime is not available, falling back to CPU.");
-                return LoadCpu(modelPath, settings);
-            }
-
+            var factory = CreateGpuFactory(modelPath, new WhisperFactoryOptions { UseGpu = true, GpuDevice = deviceIndex }, RuntimeLibrary.Vulkan, "Vulkan");
             var text = ReadLog(log);
             var wanted = VulkanDeviceLog.Choose(VulkanDeviceLog.ParseDevices(text), settings.GpuName);
             if (wanted is null)
             {
                 factory.Dispose();
-                ConsoleLog.Warning(string.IsNullOrWhiteSpace(settings.GpuName)
-                    ? "No suitable Vulkan GPU found, falling back to CPU."
-                    : $"Vulkan GPU \"{settings.GpuName}\" was not found, falling back to CPU.");
-                return LoadCpu(modelPath, settings);
+                throw new StartupException(string.IsNullOrWhiteSpace(settings.GpuName)
+                    ? "No suitable Vulkan GPU found."
+                    : $"Vulkan GPU \"{settings.GpuName}\" was not found.");
             }
 
             if (VulkanDeviceLog.ParseActiveDevice(text[attemptStart..]) == wanted.Index)
@@ -117,30 +109,39 @@ public sealed class SpeechTranscriber : ISpeechTranscriber
             deviceIndex = wanted.Index;
         }
 
-        ConsoleLog.Warning("Could not confirm the selected Vulkan GPU, falling back to CPU.");
-        return LoadCpu(modelPath, settings);
+        throw new StartupException("Could not confirm the selected Vulkan GPU.");
     }
 
-    private static SpeechTranscriber LoadCuda(string modelPath, AppSettings settings)
+    private static SpeechTranscriber LoadCuda(string modelPath)
     {
-        var factory = WhisperFactory.FromPath(modelPath, new WhisperFactoryOptions { UseGpu = true, UseFlashAttention = true });
-        if (RuntimeOptions.LoadedLibrary == RuntimeLibrary.Cuda12)
+        var factory = CreateGpuFactory(modelPath, new WhisperFactoryOptions { UseGpu = true, UseFlashAttention = true }, RuntimeLibrary.Cuda12, "CUDA");
+        return new SpeechTranscriber(factory, "CUDA", null);
+    }
+
+    private static WhisperFactory CreateGpuFactory(string modelPath, WhisperFactoryOptions options, RuntimeLibrary expected, string runtimeName)
+    {
+        WhisperFactory factory;
+        try
         {
-            return new SpeechTranscriber(factory, "CUDA", null);
+            factory = WhisperFactory.FromPath(modelPath, options);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            throw new StartupException($"{runtimeName} runtime is not available: {ConsoleLog.Describe(ex)}");
         }
 
-        ConsoleLog.Warning("CUDA runtime is not available, falling back to CPU.");
-        return OnCpu(factory, settings);
+        if (RuntimeOptions.LoadedLibrary == expected)
+        {
+            return factory;
+        }
+
+        factory.Dispose();
+        throw new StartupException($"{runtimeName} runtime is not available.");
     }
 
     private static SpeechTranscriber LoadCpu(string modelPath, AppSettings settings)
     {
         var factory = WhisperFactory.FromPath(modelPath, new WhisperFactoryOptions { UseGpu = false });
-        return OnCpu(factory, settings);
-    }
-
-    private static SpeechTranscriber OnCpu(WhisperFactory factory, AppSettings settings)
-    {
         var threads = settings.CpuThreads > 0 ? settings.CpuThreads : Environment.ProcessorCount;
         return new SpeechTranscriber(factory, $"CPU ({threads} threads)", threads);
     }

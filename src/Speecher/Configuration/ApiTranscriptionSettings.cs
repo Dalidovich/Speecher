@@ -16,6 +16,10 @@ public sealed class ApiTranscriptionSettings
 
     public string HealthResponseValue { get; set; } = string.Empty;
 
+    public int HealthRetryCount { get; set; } = 10;
+
+    public double HealthRetryIntervalSeconds { get; set; } = 3;
+
     public string AudioContentType { get; set; } = string.Empty;
 
     public string LanguageParameter { get; set; } = string.Empty;
@@ -71,6 +75,16 @@ public sealed class ApiTranscriptionSettings
         if ((HealthResponseProperty.Length == 0) != (HealthResponseValue.Length == 0))
         {
             return HealthResponseProperty.Length == 0 ? nameof(HealthResponseProperty) : nameof(HealthResponseValue);
+        }
+
+        if (HealthRetryCount < 0)
+        {
+            return nameof(HealthRetryCount);
+        }
+
+        if (HealthRetryIntervalSeconds < 0 || !double.IsFinite(HealthRetryIntervalSeconds))
+        {
+            return nameof(HealthRetryIntervalSeconds);
         }
 
         if (!MediaTypeHeaderValue.TryParse(AudioContentType, out _))

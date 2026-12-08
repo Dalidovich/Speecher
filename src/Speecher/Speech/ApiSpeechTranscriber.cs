@@ -1,5 +1,6 @@
 using System.Net.Http.Headers;
 using System.Text.Json;
+using Speecher.App;
 using Speecher.Configuration;
 
 namespace Speecher.Speech;
@@ -35,7 +36,7 @@ public sealed class ApiSpeechTranscriber : ISpeechTranscriber
         var transcriber = new ApiSpeechTranscriber(settings, language);
         try
         {
-            await transcriber.CheckHealthAsync(cancellationToken).ConfigureAwait(false);
+            await transcriber.WaitForHealthAsync(cancellationToken).ConfigureAwait(false);
             return transcriber;
         }
         catch
@@ -76,13 +77,40 @@ public sealed class ApiSpeechTranscriber : ISpeechTranscriber
         gate.Dispose();
     }
 
-    private async Task CheckHealthAsync(CancellationToken cancellationToken)
+    private async Task WaitForHealthAsync(CancellationToken cancellationToken)
     {
         if (settings.HealthEndpoint.Length == 0)
         {
             return;
         }
 
+        var interval = TimeSpan.FromSeconds(settings.HealthRetryIntervalSeconds);
+        for (var retry = 0; ; retry++)
+        {
+            try
+            {
+                await CheckHealthAsync(cancellationToken).ConfigureAwait(false);
+                return;
+            }
+            catch (Exception ex) when (!cancellationToken.IsCancellationRequested && IsHealthFailure(ex))
+            {
+                if (retry >= settings.HealthRetryCount)
+                {
+                    throw new StartupException($"Transcription API is unavailable: {ConsoleLog.Describe(ex)}");
+                }
+
+                ConsoleLog.Warning($"Transcription API is unavailable, retry {retry + 1}/{settings.HealthRetryCount} in {interval.TotalSeconds:0.##} s: {ConsoleLog.Describe(ex)}");
+            }
+
+            await Task.Delay(interval, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private static bool IsHealthFailure(Exception ex) =>
+        ex is HttpRequestException or TaskCanceledException or InvalidDataException or JsonException;
+
+    private async Task CheckHealthAsync(CancellationToken cancellationToken)
+    {
         using var request = new HttpRequestMessage(new HttpMethod(settings.HealthMethod), settings.HealthEndpoint);
         using var response = await client.SendAsync(request, cancellationToken).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
